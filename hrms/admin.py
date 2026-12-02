@@ -31,6 +31,16 @@ class SiteMaterialInline(admin.TabularInline):
 class DailyExpenseLineInline(admin.TabularInline):
     model = DailyExpenseLine
     extra = 0
+    fields = (
+        'category',
+        'item_name',
+        'amount',
+        'has_gst_bill',
+        'gst_bill_number',
+        'vendor_gstin',
+        'gst_amount',
+        'gst_bill_file',
+    )
 
 
 @admin.register(OwnerHrmsSettings)

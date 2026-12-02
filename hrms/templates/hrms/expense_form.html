@@ -6,11 +6,11 @@
 {% block content %}
 {% ui_page_header page_header %}
 <section class="panel">
-  <form method="post">
+  <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {% ui_form form=form submit_label="" %}
   <h3>Expense lines</h3>
-  <p class="meta">Choose category (e.g. kata book), item name, quantity, and amount.</p>
+  <p class="meta">Choose category (e.g. kata book), item name, quantity, and amount. Tick <strong>Has GST bill</strong> to add invoice no., GSTIN, tax, and upload bill photo/PDF.</p>
   {{ line_formset.management_form }}
   {% for line_form in line_formset %}
     <fieldset class="line-item">

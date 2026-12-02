@@ -855,6 +855,8 @@ def _apply_expense_filters(qs, filter_form):
         qs = qs.filter(employee=data['employee'])
     if data.get('site'):
         qs = qs.filter(site=data['site'])
+    if data.get('gst_only'):
+        qs = qs.filter(lines__has_gst_bill=True).distinct()
     return qs
 
 
@@ -977,7 +979,7 @@ def expense_create(request):
             expense.owner = owner or expense.employee.owner
             expense.brand = brand
             expense.recorded_by = request.user
-            line_formset = DailyExpenseLineFormSet(request.POST, instance=expense)
+            line_formset = DailyExpenseLineFormSet(request.POST, request.FILES, instance=expense)
             if line_formset.is_valid() and _expense_formset_has_lines(line_formset):
                 try:
                     expense.save()
@@ -1002,7 +1004,7 @@ def expense_create(request):
             else:
                 messages.error(request, 'Fix the line items below.')
         else:
-            line_formset = DailyExpenseLineFormSet(request.POST)
+            line_formset = DailyExpenseLineFormSet(request.POST, request.FILES)
     else:
         form = DailyExpenseForm(initial=initial, employees_qs=emps, sites_qs=sites)
         line_formset = DailyExpenseLineFormSet()
@@ -1037,25 +1039,43 @@ def expense_detail(request, pk):
     expense = get_object_or_404(daily_expenses_for_user(request.user, request), pk=pk)
     lines = expense.lines.all()
     total = lines.aggregate(t=Sum('amount'))['t'] or 0
+    gst_total = lines.aggregate(t=Sum('gst_amount'))['t'] or 0
     actions = [
         build_button('Edit', href=reverse('hrms_expense_edit', pk=expense.pk), variant='secondary'),
         build_button('Back', href=reverse('hrms_expenses'), variant='secondary'),
     ]
+    subtitle = f'{expense.site.name} · Total ₹{total:.2f}'
+    if gst_total:
+        subtitle += f' · GST ₹{gst_total:.2f}'
     page_header = build_page_header(
         title=f'{expense.employee.name} — {expense.date.strftime("%d %b %Y")}',
-        subtitle=f'{expense.site.name} · Total ₹{total:.2f}',
+        subtitle=subtitle,
         actions=actions,
     )
-    rows = [
-        {
-            'category': line.get_category_display(),
-            'item': line.item_name,
-            'qty': f'{line.quantity} {line.unit}'.strip(),
-            'amount': f'₹{line.amount:.2f}',
-            'remark': line.remark or '—',
-        }
-        for line in lines
-    ]
+    rows = []
+    for line in lines:
+        gst_cell = '—'
+        if line.has_gst_bill:
+            parts = []
+            if line.gst_bill_number:
+                parts.append(line.gst_bill_number)
+            if line.vendor_gstin:
+                parts.append(line.vendor_gstin)
+            if line.gst_amount is not None:
+                parts.append(f'GST ₹{line.gst_amount:.2f}')
+            if line.gst_bill_file:
+                parts.append(f'<a href="{line.gst_bill_file.url}">Bill file</a>')
+            gst_cell = '<br>'.join(parts) if parts else 'Yes'
+        rows.append(
+            {
+                'category': line.get_category_display(),
+                'item': line.item_name,
+                'qty': f'{line.quantity} {line.unit}'.strip(),
+                'amount': f'₹{line.amount:.2f}',
+                'gst': gst_cell,
+                'remark': line.remark or '—',
+            }
+        )
     table = build_table(
         id='hrms-expense-lines',
         columns=[
@@ -1063,6 +1083,7 @@ def expense_detail(request, pk):
             {'key': 'item', 'label': 'Item'},
             {'key': 'qty', 'label': 'Qty'},
             {'key': 'amount', 'label': 'Amount'},
+            {'key': 'gst', 'label': 'GST bill', 'html': True},
             {'key': 'remark', 'label': 'Remark'},
         ],
         rows=rows,
@@ -1095,7 +1116,7 @@ def expense_edit(request, pk):
             employees_qs=emps,
             sites_qs=sites,
         )
-        line_formset = DailyExpenseLineFormSet(request.POST, instance=expense)
+        line_formset = DailyExpenseLineFormSet(request.POST, request.FILES, instance=expense)
         if form.is_valid() and line_formset.is_valid() and _expense_formset_has_lines(line_formset):
             try:
                 form.save()
@@ -1152,6 +1173,14 @@ def expenses_export(request):
             'unit',
             'amount',
             'remark',
+            'has_gst_bill',
+            'gst_bill_number',
+            'vendor_name',
+            'vendor_gstin',
+            'taxable_amount',
+            'gst_rate',
+            'gst_amount',
+            'gst_bill_file',
             'expense_notes',
             'recorded_by',
             'owner',
@@ -1159,6 +1188,12 @@ def expenses_export(request):
     )
     for exp in qs.iterator():
         for line in exp.lines.all():
+            bill_file = ''
+            if line.gst_bill_file:
+                try:
+                    bill_file = line.gst_bill_file.url
+                except ValueError:
+                    bill_file = str(line.gst_bill_file)
             writer.writerow(
                 [
                     exp.date,
@@ -1172,6 +1207,14 @@ def expenses_export(request):
                     line.unit,
                     line.amount,
                     line.remark,
+                    'yes' if line.has_gst_bill else 'no',
+                    line.gst_bill_number,
+                    line.vendor_name,
+                    line.vendor_gstin,
+                    line.taxable_amount if line.taxable_amount is not None else '',
+                    line.gst_rate if line.gst_rate is not None else '',
+                    line.gst_amount if line.gst_amount is not None else '',
+                    bill_file,
                     exp.notes,
                     exp.recorded_by.username if exp.recorded_by_id else '',
                     exp.owner.username,

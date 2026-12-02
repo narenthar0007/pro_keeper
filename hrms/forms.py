@@ -465,7 +465,58 @@ class DailyExpenseForm(forms.ModelForm):
 class DailyExpenseLineForm(forms.ModelForm):
     class Meta:
         model = DailyExpenseLine
-        fields = ['category', 'item_name', 'quantity', 'unit', 'amount', 'remark']
+        fields = [
+            'category',
+            'item_name',
+            'quantity',
+            'unit',
+            'amount',
+            'remark',
+            'has_gst_bill',
+            'gst_bill_number',
+            'vendor_name',
+            'vendor_gstin',
+            'taxable_amount',
+            'gst_rate',
+            'gst_amount',
+            'gst_bill_file',
+        ]
+        widgets = {
+            'has_gst_bill': forms.CheckboxInput(),
+            'gst_bill_file': forms.ClearableFileInput(),
+        }
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get('DELETE'):
+            return cleaned
+        item = (cleaned.get('item_name') or '').strip()
+        if not item and not cleaned.get('amount'):
+            return cleaned
+        if not cleaned.get('has_gst_bill'):
+            cleaned['gst_bill_number'] = cleaned.get('gst_bill_number') or ''
+            return cleaned
+        gstin = (cleaned.get('vendor_gstin') or '').strip().upper()
+        if gstin and len(gstin) != 15:
+            self.add_error('vendor_gstin', 'GSTIN must be 15 characters.')
+        else:
+            cleaned['vendor_gstin'] = gstin
+        bill_no = (cleaned.get('gst_bill_number') or '').strip()
+        cleaned['gst_bill_number'] = bill_no
+        has_file = bool(cleaned.get('gst_bill_file'))
+        if not has_file and self.instance.pk and self.instance.gst_bill_file:
+            has_file = True
+        if not bill_no and not has_file:
+            self.add_error(
+                'gst_bill_number',
+                'Enter bill / invoice number or upload the GST bill file.',
+            )
+        taxable = cleaned.get('taxable_amount')
+        rate = cleaned.get('gst_rate')
+        gst_amt = cleaned.get('gst_amount')
+        if gst_amt is None and taxable is not None and rate is not None:
+            cleaned['gst_amount'] = (taxable * rate / Decimal('100')).quantize(Decimal('0.01'))
+        return cleaned
 
 
 DailyExpenseLineFormSet = inlineformset_factory(
@@ -482,6 +533,10 @@ class DailyExpenseFilterForm(forms.Form):
     date_to = forms.DateField(required=False, widget=forms.DateInput(attrs={'type': 'date'}))
     employee = forms.ModelChoiceField(queryset=Employee.objects.none(), required=False)
     site = forms.ModelChoiceField(queryset=Site.objects.none(), required=False)
+    gst_only = forms.BooleanField(
+        required=False,
+        label='Only lines with GST bill',
+    )
 
     def __init__(self, *args, employees_qs=None, sites_qs=None, **kwargs):
         super().__init__(*args, **kwargs)

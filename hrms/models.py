@@ -694,14 +694,69 @@ class DailyExpenseLine(models.Model):
     item_name = models.CharField(max_length=120)
     quantity = models.DecimalField(max_digits=12, decimal_places=2, default=1)
     unit = models.CharField(max_length=40, blank=True, default='')
-    amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        help_text='Total paid (including GST when applicable)',
+    )
     remark = models.CharField(max_length=255, blank=True, default='')
+    has_gst_bill = models.BooleanField(
+        default=False,
+        help_text='Tick when this line has a GST tax invoice',
+    )
+    gst_bill_number = models.CharField(max_length=40, blank=True, default='')
+    vendor_name = models.CharField(max_length=120, blank=True, default='')
+    vendor_gstin = models.CharField(
+        max_length=15,
+        blank=True,
+        default='',
+        help_text='15-character GSTIN on the bill',
+    )
+    taxable_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='Amount before GST (optional)',
+    )
+    gst_rate = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='GST % (e.g. 18)',
+    )
+    gst_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='GST amount on the bill',
+    )
+    gst_bill_file = models.FileField(
+        upload_to='hrms/gst_bills/%Y/%m/',
+        blank=True,
+        null=True,
+        help_text='Photo or PDF of the GST invoice',
+    )
 
     class Meta:
         ordering = ['id']
 
     def __str__(self):
         return f'{self.get_category_display()}: {self.item_name} ({self.amount})'
+
+    @property
+    def has_gst_documentation(self):
+        return bool(
+            self.has_gst_bill
+            and (
+                self.gst_bill_number
+                or self.vendor_gstin
+                or self.gst_bill_file
+            )
+        )
 
 
 class LeaveAuditLog(models.Model):
