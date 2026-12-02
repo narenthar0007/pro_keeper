@@ -269,3 +269,10 @@ class HrmsCoreTests(TestCase):
         self.assertEqual(response.status_code, 201, response.content)
         data = response.json()
         self.assertTrue(data['lines'][0]['gst_bill_url'])
+
+
+class AcmeDemoPunchTests(TestCase):
+    def test_auto_punch_noop_without_demo_owner(self):
+        from hrms.services.acme_demo_punch import maybe_run_acme_demo_auto_punch
+
+        self.assertIsNone(maybe_run_acme_demo_auto_punch())

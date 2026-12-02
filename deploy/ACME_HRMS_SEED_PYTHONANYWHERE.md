@@ -63,32 +63,27 @@ Sites appear as **ACME_DEMO Project 01** … **20** under HRMS → Sites.
 
 ---
 
-## 4. Daily punch in/out (all 10 employees + 2 managers)
+## 4. Daily punch in/out (automatic)
 
-Managers and employees with logins can punch manually from **HRMS → Punch**. To **simulate** everyone automatically:
+After `seed_acme_hrms_demo`, **punch in/out runs automatically** when anyone opens the site (middleware):
 
-**Morning punch in** (schedule ~09:05 IST):
+| When (local time) | What happens |
+|-------------------|--------------|
+| First page view **after 06:00** | All demo workers punch **in** (once per day) |
+| First page view **after 17:00** | Workers still on site punch **out** (once per day) |
+
+You do **not** need PythonAnywhere scheduled tasks for a normal demo — log in as owner or refresh the homepage before showing attendance.
+
+**Optional** — fixed clock times with no visitors:
 
 ```bash
-cd ~/pro_keeper && workon prokeeper && python manage.py simulate_acme_daily_punch --phase=in
+# Morning (~09:05 IST) — or curl your site URL once
+python manage.py simulate_acme_daily_punch --phase=in
+# Evening (~18:05 IST)
+python manage.py simulate_acme_daily_punch --phase=out
 ```
 
-**Evening punch out** (schedule ~18:05 IST):
-
-```bash
-cd ~/pro_keeper && workon prokeeper && python manage.py simulate_acme_daily_punch --phase=out
-```
-
-### PythonAnywhere scheduled tasks
-
-**Dashboard** → **Tasks** → add two **daily** tasks (times are **UTC** on PythonAnywhere):
-
-| When (IST) | UTC (approx) | Command |
-|------------|--------------|---------|
-| 09:05 | 03:35 | `python3.12 /home/YOURUSERNAME/.virtualenvs/prokeeper/bin/python /home/YOURUSERNAME/pro_keeper/manage.py simulate_acme_daily_punch --phase=in` |
-| 18:05 | 12:35 | `python3.12 /home/YOURUSERNAME/.virtualenvs/prokeeper/bin/python /home/YOURUSERNAME/pro_keeper/manage.py simulate_acme_daily_punch --phase=out` |
-
-Replace `YOURUSERNAME` and Python path with your account paths (same as WSGI virtualenv).
+Or **Tasks** → daily `curl -s https://YOURUSERNAME.pythonanywhere.com/accounts/login/` at 03:35 and 12:35 UTC (wakes the app; middleware applies the same rules).
 
 ---
 

@@ -99,6 +99,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'accounts.middleware.ActivityLogMiddleware',
     'accounts.middleware.RentReminderMiddleware',
+    'hrms.middleware.AcmeDemoPunchMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
