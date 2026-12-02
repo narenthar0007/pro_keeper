@@ -3,7 +3,9 @@ from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from rest_framework.authtoken.models import Token
 from django.utils import timezone
 
 from accounts.models import Brand, UserProfile, ensure_default_privileges
@@ -244,3 +246,26 @@ class HrmsCoreTests(TestCase):
         response = self.client.get('/hrms/expenses/')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Ravi Kumar')
+
+    def test_mobile_daily_expense_submit_with_gst_photo(self):
+        approve_employee(actor=self.owner_a, employee=self.emp, approve=True)
+        token = Token.objects.create(user=self.owner_a)
+        payload = {
+            'employee_id': str(self.emp.pk),
+            'site_id': str(self.site.pk),
+            'date': timezone.localdate().isoformat(),
+            'category': 'kata_book',
+            'item_name': 'Cement bags',
+            'amount': '1200',
+            'has_gst_bill': 'true',
+            'gst_bill_number': 'INV-99',
+        }
+        bill = SimpleUploadedFile('bill.jpg', b'fake-image-bytes', content_type='image/jpeg')
+        response = self.client.post(
+            '/api/mobile/hrms/daily-expenses/submit/',
+            {**payload, 'gst_bill_file': bill},
+            HTTP_AUTHORIZATION=f'Token {token.key}',
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        data = response.json()
+        self.assertTrue(data['lines'][0]['gst_bill_url'])

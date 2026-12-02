@@ -50,6 +50,31 @@ async function request(path, { method = 'GET', body, token } = {}) {
   return data;
 }
 
+async function requestMultipart(path, formData, { method = 'POST' } = {}) {
+  const base = await getApiUrl();
+  const headers = {};
+  const auth = await getToken();
+  if (auth) headers.Authorization = `Token ${auth}`;
+  const res = await fetch(`${base}/api/mobile${path}`, {
+    method,
+    headers,
+    body: formData,
+  });
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { detail: text || 'Invalid response' };
+  }
+  if (!res.ok) {
+    const detail =
+      (data && (data.detail || JSON.stringify(data))) || `Request failed (${res.status})`;
+    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+  }
+  return data;
+}
+
 export const api = {
   login: (username, password) => request('/auth/login/', { method: 'POST', body: { username, password } }),
   logout: () => request('/auth/logout/', { method: 'POST' }),
@@ -82,4 +107,9 @@ export const api = {
   enquiries: () => request('/enquiries/'),
   buildings: () => request('/buildings/'),
   broadcast: (body) => request('/broadcast/', { method: 'POST', body }),
+  hrmsExpenseMeta: () => request('/hrms/daily-expenses/meta/'),
+  hrmsDailyExpenses: () => request('/hrms/daily-expenses/'),
+  hrmsSubmitDailyExpense: (formData) => requestMultipart('/hrms/daily-expenses/submit/', formData),
+  hrmsUploadGstBill: (lineId, formData) =>
+    requestMultipart(`/hrms/daily-expense-lines/${lineId}/gst-bill/`, formData),
 };

@@ -1,5 +1,6 @@
 from django.urls import path
 
+from hrms import mobile_api as hrms_mobile_api
 from . import mobile_api as api
 
 urlpatterns = [
@@ -25,4 +26,11 @@ urlpatterns = [
     path('enquiries/', api.enquiries_view),
     path('buildings/', api.buildings_view),
     path('broadcast/', api.broadcast_view),
+    path('hrms/daily-expenses/meta/', hrms_mobile_api.mobile_hrms_expense_meta),
+    path('hrms/daily-expenses/', hrms_mobile_api.mobile_hrms_daily_expenses),
+    path('hrms/daily-expenses/submit/', hrms_mobile_api.mobile_hrms_daily_expense_submit),
+    path(
+        'hrms/daily-expense-lines/<int:line_id>/gst-bill/',
+        hrms_mobile_api.mobile_hrms_daily_expense_line_gst_bill,
+    ),
 ]

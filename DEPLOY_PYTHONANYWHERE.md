@@ -143,6 +143,14 @@ You should see JSON (amenities, property types, etc.). If you get the PropKeep *
 
 The Expo app in `mobile/` defaults to `https://narenthar.pythonanywhere.com` (see `mobile/app.json` → `extra.apiUrl`).
 
+HRMS daily expenses from the app (camera / gallery GST bills): see **`mobile/DEPLOY_AFTER_PULL.md`**. One-line server update:
+
+```bash
+bash deploy/PULL_DEPLOY_PYTHONANYWHERE.sh
+```
+
+(or the same `git pull`, `migrate`, `collectstatic`, **Reload** steps in that script).
+
 ---
 
 ## Free tier limits (good to know)

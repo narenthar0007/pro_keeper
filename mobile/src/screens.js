@@ -639,6 +639,9 @@ export function MoreScreen({ user, onLogout, navigation }) {
       {has('manage_rent_reminders') ? (
         <Btn label="Rent reminder" tone="secondary" onPress={() => navigation.navigate('Reminder')} />
       ) : null}
+      {has('hrms_daily_expenses') ? (
+        <Btn label="Daily site expenses" tone="secondary" onPress={() => navigation.getParent()?.navigate('ExpensesTab')} />
+      ) : null}
       {user?.is_admin ? <Btn label="Admin broadcast" tone="secondary" onPress={() => navigation.navigate('Admin')} /> : null}
       <Btn
         label="Log out"

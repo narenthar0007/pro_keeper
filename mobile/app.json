@@ -20,8 +20,22 @@
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#0b5fff"
       },
-      "package": "com.propkeep.mobile"
+      "package": "com.propkeep.mobile",
+      "permissions": [
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "READ_EXTERNAL_STORAGE"
+      ]
     },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "PropKeep needs your photo library to attach GST bill images.",
+          "cameraPermission": "PropKeep needs the camera to photograph GST bills."
+        }
+      ]
+    ],
     "extra": {
       "apiUrl": "https://narenthar.pythonanywhere.com",
       "eas": {

@@ -23,6 +23,7 @@ import {
   TenantFormScreen,
   TenantsScreen,
 } from './src/screens';
+import { HrmsExpenseAddScreen, HrmsExpenseListScreen } from './src/hrmsExpenseScreens';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -58,6 +59,15 @@ function TenantStack() {
     <Stack.Navigator>
       <Stack.Screen name="TenantList" component={TenantsScreen} options={{ title: 'Tenants' }} />
       <Stack.Screen name="TenantForm" component={TenantFormScreen} options={{ title: 'Tenant' }} />
+    </Stack.Navigator>
+  );
+}
+
+function HrmsExpenseStack() {
+  return (
+    <Stack.Navigator>
+      <Stack.Screen name="HrmsExpenseList" component={HrmsExpenseListScreen} options={{ title: 'Site expenses' }} />
+      <Stack.Screen name="HrmsExpenseAdd" component={HrmsExpenseAddScreen} options={{ title: 'Add expense' }} />
     </Stack.Navigator>
   );
 }
@@ -99,6 +109,9 @@ function Tabs({ user, onLogout }) {
       ) : null}
       {hasPriv(user, 'view_inbox') ? (
         <Tab.Screen name="InboxTab" component={InboxScreen} options={{ title: 'Inbox', headerShown: true }} />
+      ) : null}
+      {hasPriv(user, 'hrms_daily_expenses') ? (
+        <Tab.Screen name="ExpensesTab" component={HrmsExpenseStack} options={{ title: 'Expenses' }} />
       ) : null}
       <Tab.Screen name="MoreTab" options={{ title: 'More' }}>
         {() => <MoreStack user={user} onLogout={onLogout} />}
