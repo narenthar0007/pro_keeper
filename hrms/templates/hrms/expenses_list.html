@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Daily expenses — HRMS{% endblock %}
+
+{% block content %}
+{% ui_page_header page_header %}
+<section class="panel">
+  <form method="get" class="filters">
+    {{ filter_form.as_p }}
+    <button type="submit" class="btn secondary">Filter</button>
+    {% if export_href %}
+    <a class="btn secondary" href="{{ export_href }}">Export matching rows</a>
+    {% endif %}
+  </form>
+</section>
+<section class="panel">
+  {% ui_table table %}
+</section>
+{% endblock %}

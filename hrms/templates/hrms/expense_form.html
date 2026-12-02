@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Daily expense — HRMS{% endblock %}
+
+{% block content %}
+{% ui_page_header page_header %}
+<section class="panel">
+  <form method="post">
+    {% csrf_token %}
+    {% ui_form form=form submit_label="" %}
+  <h3>Expense lines</h3>
+  <p class="meta">Choose category (e.g. kata book), item name, quantity, and amount.</p>
+  {{ line_formset.management_form }}
+  {% for line_form in line_formset %}
+    <fieldset class="line-item">
+      {% for field in line_form.hidden_fields %}{{ field }}{% endfor %}
+      {{ line_form.as_p }}
+    </fieldset>
+  {% endfor %}
+    <button type="submit" class="btn primary">Save</button>
+  </form>
+</section>
+{% endblock %}

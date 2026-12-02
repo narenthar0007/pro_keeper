@@ -8,7 +8,15 @@ from accounts.models import UserProfile
 from accounts.privileges import get_user_role, is_admin_user
 from django.core.exceptions import ValidationError
 
-from hrms.models import Attendance, Employee, Site, SiteAssignment, SiteDailyUpdate
+from hrms.models import (
+    Attendance,
+    DailyExpense,
+    DailyExpenseLine,
+    Employee,
+    Site,
+    SiteAssignment,
+    SiteDailyUpdate,
+)
 from hrms.services.attendance import (
     apply_regularize,
     approve_employee,
@@ -19,6 +27,7 @@ from hrms.services.attendance import (
 from hrms.services.punch_codes import decode_punch_code
 from hrms.services.scoping import (
     attendance_for_user,
+    daily_expenses_for_user,
     employees_for_user,
     get_owner_for_user,
     sites_for_user,
@@ -69,6 +78,48 @@ class SiteSerializer(serializers.ModelSerializer):
         model = Site
         fields = '__all__'
         read_only_fields = ['owner', 'created_by']
+
+
+class DailyExpenseLineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DailyExpenseLine
+        fields = '__all__'
+
+
+class DailyExpenseSerializer(serializers.ModelSerializer):
+    lines = DailyExpenseLineSerializer(many=True, required=False)
+    total_amount = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = DailyExpense
+        fields = [
+            'id',
+            'employee',
+            'site',
+            'date',
+            'notes',
+            'lines',
+            'total_amount',
+            'recorded_by',
+            'owner',
+            'created_at',
+        ]
+        read_only_fields = ['owner', 'recorded_by', 'created_at']
+
+    def create(self, validated_data):
+        lines_data = validated_data.pop('lines', [])
+        request = self.context['request']
+        role = get_user_role(request.user)
+        owner = request.user if role == UserProfile.ROLE_OWNER else get_owner_for_user(request.user)
+        expense = DailyExpense.objects.create(
+            **validated_data,
+            owner=owner or validated_data['employee'].owner,
+            brand=get_request_brand(request),
+            recorded_by=request.user,
+        )
+        for line in lines_data:
+            DailyExpenseLine.objects.create(expense=expense, **line)
+        return expense
 
 
 def _deny_if_no_hrms(request):
@@ -209,6 +260,31 @@ class SiteViewSet(viewsets.ModelViewSet):
             brand=get_request_brand(self.request),
             created_by=self.request.user,
         )
+
+
+class DailyExpenseViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticated]
+    serializer_class = DailyExpenseSerializer
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+
+    def get_queryset(self):
+        qs = daily_expenses_for_user(self.request.user, self.request)
+        params = self.request.query_params
+        if params.get('site'):
+            qs = qs.filter(site_id=params['site'])
+        if params.get('employee'):
+            qs = qs.filter(employee_id=params['employee'])
+        if params.get('date_from'):
+            qs = qs.filter(date__gte=params['date_from'])
+        if params.get('date_to'):
+            qs = qs.filter(date__lte=params['date_to'])
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        denied = _deny_if_no_hrms(request)
+        if denied:
+            return denied
+        return super().create(request, *args, **kwargs)
 
 
 @api_view(['POST'])

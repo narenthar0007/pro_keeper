@@ -11,6 +11,7 @@ from accounts.privileges import get_user_role, is_admin_user
 from hrms.models import (
     Attendance,
     CompanyHoliday,
+    DailyExpense,
     Employee,
     LeaveRequest,
     LeaveType,
@@ -124,6 +125,32 @@ def attendance_for_user(user, request=None):
         return qs.filter(
             Q(owner=get_owner_for_user(user))
             & (Q(site_id__in=site_ids) | Q(employee__user=user) | Q(employee__default_site_id__in=site_ids))
+        ).distinct()
+    if role == UserProfile.ROLE_EMPLOYEE:
+        return qs.filter(employee__user=user)
+    return qs.none()
+
+
+def daily_expenses_for_user(user, request=None):
+    qs = DailyExpense.objects.select_related(
+        'employee',
+        'site',
+        'owner',
+        'recorded_by',
+    ).prefetch_related('lines')
+    if is_admin_user(user):
+        brand = get_request_brand(request) if request else None
+        if brand:
+            qs = qs.filter(brand=brand)
+        return qs
+    role = get_user_role(user)
+    if role == UserProfile.ROLE_OWNER:
+        return qs.filter(owner=user)
+    if role == UserProfile.ROLE_MANAGER:
+        site_ids = manager_site_ids(user)
+        return qs.filter(
+            Q(owner=get_owner_for_user(user))
+            & (Q(site_id__in=site_ids) | Q(employee__user=user))
         ).distinct()
     if role == UserProfile.ROLE_EMPLOYEE:
         return qs.filter(employee__user=user)

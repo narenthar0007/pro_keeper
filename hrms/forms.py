@@ -2,11 +2,14 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib.auth.models import User
+from django.forms import inlineformset_factory
 from django.utils import timezone
 
 from hrms.models import (
     Attendance,
     CompanyHoliday,
+    DailyExpense,
+    DailyExpenseLine,
     Employee,
     EmployeeLeaveAllocation,
     LeaveType,
@@ -439,3 +442,52 @@ class LeaveDecisionForm(forms.Form):
         if cleaned.get('action') == 'reject' and not (cleaned.get('comment') or '').strip():
             self.add_error('comment', 'Rejection reason is required.')
         return cleaned
+
+
+class DailyExpenseForm(forms.ModelForm):
+    class Meta:
+        model = DailyExpense
+        fields = ['employee', 'site', 'date', 'notes']
+        widgets = {
+            'date': forms.DateInput(attrs={'type': 'date'}),
+            'notes': forms.Textarea(attrs={'rows': 2}),
+        }
+
+    def __init__(self, *args, employees_qs=None, sites_qs=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if employees_qs is not None:
+            self.fields['employee'].queryset = employees_qs
+        if sites_qs is not None:
+            self.fields['site'].queryset = sites_qs
+        self.fields['date'].initial = timezone.localdate()
+
+
+class DailyExpenseLineForm(forms.ModelForm):
+    class Meta:
+        model = DailyExpenseLine
+        fields = ['category', 'item_name', 'quantity', 'unit', 'amount', 'remark']
+
+
+DailyExpenseLineFormSet = inlineformset_factory(
+    DailyExpense,
+    DailyExpenseLine,
+    form=DailyExpenseLineForm,
+    extra=3,
+    can_delete=True,
+)
+
+
+class DailyExpenseFilterForm(forms.Form):
+    date_from = forms.DateField(required=False, widget=forms.DateInput(attrs={'type': 'date'}))
+    date_to = forms.DateField(required=False, widget=forms.DateInput(attrs={'type': 'date'}))
+    employee = forms.ModelChoiceField(queryset=Employee.objects.none(), required=False)
+    site = forms.ModelChoiceField(queryset=Site.objects.none(), required=False)
+
+    def __init__(self, *args, employees_qs=None, sites_qs=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if employees_qs is not None:
+            self.fields['employee'].queryset = employees_qs
+        if sites_qs is not None:
+            self.fields['site'].queryset = sites_qs
+        self.fields['employee'].empty_label = 'All employees'
+        self.fields['site'].empty_label = 'All sites'

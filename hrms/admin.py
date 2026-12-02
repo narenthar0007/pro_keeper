@@ -4,6 +4,8 @@ from unfold.admin import ModelAdmin
 from hrms.models import (
     Attendance,
     CompanyHoliday,
+    DailyExpense,
+    DailyExpenseLine,
     Employee,
     EmployeeLeaveAllocation,
     LeaveRequest,
@@ -23,6 +25,11 @@ class SiteAssignmentInline(admin.TabularInline):
 
 class SiteMaterialInline(admin.TabularInline):
     model = SiteMaterialEntry
+    extra = 0
+
+
+class DailyExpenseLineInline(admin.TabularInline):
+    model = DailyExpenseLine
     extra = 0
 
 
@@ -105,3 +112,11 @@ class SiteDailyUpdateAdmin(ModelAdmin):
     list_display = ('date', 'site', 'manager', 'employees_present_count', 'percent_complete')
     list_filter = ('date',)
     inlines = [SiteMaterialInline]
+
+
+@admin.register(DailyExpense)
+class DailyExpenseAdmin(ModelAdmin):
+    list_display = ('date', 'employee', 'site', 'owner', 'recorded_by', 'created_at')
+    list_filter = ('date', 'site')
+    search_fields = ('employee__emp_code', 'employee__name', 'site__name')
+    inlines = [DailyExpenseLineInline]

@@ -5,7 +5,13 @@ from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from accounts import status_pages
-from hrms.api import AttendanceViewSet, EmployeeViewSet, SiteViewSet, punch_code_decode
+from hrms.api import (
+    AttendanceViewSet,
+    DailyExpenseViewSet,
+    EmployeeViewSet,
+    SiteViewSet,
+    punch_code_decode,
+)
 from appointments import api as appointments_api
 from appointments.views import public_book
 from storefront.views import public_site
@@ -26,6 +32,7 @@ router.register('expenses', ExpenseViewSet, basename='api-expenses')
 router.register('hrms/employees', EmployeeViewSet, basename='api-hrms-employees')
 router.register('hrms/attendance', AttendanceViewSet, basename='api-hrms-attendance')
 router.register('hrms/sites', SiteViewSet, basename='api-hrms-sites')
+router.register('hrms/daily-expenses', DailyExpenseViewSet, basename='api-hrms-daily-expenses')
 
 urlpatterns = [
     path('admin/', admin.site.urls),

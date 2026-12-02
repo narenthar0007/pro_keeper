@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load ui %}
+
+{% block title %}Daily expense — HRMS{% endblock %}
+
+{% block content %}
+{% ui_page_header page_header %}
+<section class="panel">
+  {% if notes %}
+  <p><strong>Notes:</strong> {{ notes }}</p>
+  {% endif %}
+  {% ui_table table=table %}
+</section>
+{% endblock %}

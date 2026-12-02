@@ -116,6 +116,7 @@ NAV_CATALOG = [
         match='/hrms/regularize',
     ),
     _item('hrms_updates', 'Site updates', 'hrms_updates', 'inbox', privilege='hrms_site_updates', match='/hrms/updates'),
+    _item('hrms_expenses', 'Daily expenses', 'hrms_expenses', 'reports', privilege='hrms_daily_expenses', match='/hrms/expenses'),
     _item('hrms_reports', 'Reports', 'hrms_reports', 'reports', privilege='hrms_view_reports', match='/hrms/reports'),
     _item('hrms_approvals', 'Approvals', 'hrms_approvals', 'inbox', privilege='hrms_access', match='/hrms/approvals'),
     _item('hrms_settings', 'HRMS settings', 'hrms_settings', 'settings', privilege='hrms_settings', match='/hrms/settings'),

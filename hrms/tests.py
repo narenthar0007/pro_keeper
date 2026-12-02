@@ -7,7 +7,15 @@ from django.test import TestCase
 from django.utils import timezone
 
 from accounts.models import Brand, UserProfile, ensure_default_privileges
-from hrms.models import Attendance, Employee, OwnerHrmsSettings, Site, SiteAssignment
+from hrms.models import (
+    Attendance,
+    DailyExpense,
+    DailyExpenseLine,
+    Employee,
+    OwnerHrmsSettings,
+    Site,
+    SiteAssignment,
+)
 from hrms.services.attendance import (
     apply_regularize,
     approve_employee,
@@ -214,3 +222,25 @@ class HrmsCoreTests(TestCase):
         settings_row.theme_edited_at = timezone.localdate().strftime('%Y-%m')
         settings_row.save()
         self.assertTrue(settings_row.theme_locked_this_month)
+
+    def test_daily_expense_line_total(self):
+        approve_employee(actor=self.owner_a, employee=self.emp, approve=True)
+        expense = DailyExpense.objects.create(
+            owner=self.owner_a,
+            brand=self.brand,
+            employee=self.emp,
+            site=self.site,
+            date=timezone.localdate(),
+            recorded_by=self.owner_a,
+        )
+        DailyExpenseLine.objects.create(
+            expense=expense,
+            category=DailyExpenseLine.CAT_KATA_BOOK,
+            item_name='Kata register',
+            amount=Decimal('250.00'),
+        )
+        self.assertEqual(expense.total_amount, Decimal('250.00'))
+        self.client.force_login(self.owner_a)
+        response = self.client.get('/hrms/expenses/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Ravi Kumar')

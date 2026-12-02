@@ -617,6 +617,93 @@ class CompanyHoliday(models.Model):
         return f'{self.name} · {self.date}'
 
 
+class DailyExpense(models.Model):
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='hrms_daily_expenses',
+    )
+    brand = models.ForeignKey(
+        'accounts.Brand',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='hrms_daily_expenses',
+    )
+    employee = models.ForeignKey(
+        Employee,
+        on_delete=models.CASCADE,
+        related_name='daily_expenses',
+    )
+    site = models.ForeignKey(
+        Site,
+        on_delete=models.CASCADE,
+        related_name='daily_expenses',
+    )
+    date = models.DateField(db_index=True, default=timezone.localdate)
+    notes = models.TextField(blank=True, default='')
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='hrms_expenses_recorded',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-date', '-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['employee', 'site', 'date'],
+                name='hrms_daily_expense_emp_site_date_uniq',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.employee.emp_code} · {self.site.name} · {self.date}'
+
+    @property
+    def total_amount(self):
+        return self.lines.aggregate(total=models.Sum('amount'))['total'] or 0
+
+
+class DailyExpenseLine(models.Model):
+    CAT_KATA_BOOK = 'kata_book'
+    CAT_MATERIAL = 'material'
+    CAT_FOOD = 'food'
+    CAT_TRAVEL = 'travel'
+    CAT_LABOUR = 'labour'
+    CAT_OTHER = 'other'
+    CATEGORY_CHOICES = [
+        (CAT_KATA_BOOK, 'Kata book / register'),
+        (CAT_MATERIAL, 'Material'),
+        (CAT_FOOD, 'Food / tea'),
+        (CAT_TRAVEL, 'Travel'),
+        (CAT_LABOUR, 'Labour / wages'),
+        (CAT_OTHER, 'Other'),
+    ]
+
+    expense = models.ForeignKey(
+        DailyExpense,
+        on_delete=models.CASCADE,
+        related_name='lines',
+    )
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default=CAT_OTHER)
+    item_name = models.CharField(max_length=120)
+    quantity = models.DecimalField(max_digits=12, decimal_places=2, default=1)
+    unit = models.CharField(max_length=40, blank=True, default='')
+    amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    remark = models.CharField(max_length=255, blank=True, default='')
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return f'{self.get_category_display()}: {self.item_name} ({self.amount})'
+
+
 class LeaveAuditLog(models.Model):
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,

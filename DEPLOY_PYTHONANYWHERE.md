@@ -154,6 +154,24 @@ The Expo app in `mobile/` defaults to `https://narenthar.pythonanywhere.com` (se
 
 ---
 
+## Update after new code (git pull)
+
+From your project folder on PythonAnywhere:
+
+```bash
+cd ~/pro_keeper
+workon prokeeper
+git pull origin main
+python manage.py migrate
+python manage.py collectstatic --no-input
+```
+
+Then **Web** → **Reload** your app.
+
+New HRMS **Daily expenses** lives at `/hrms/expenses/` (owners can filter by date, employee, site and export CSV).
+
+---
+
 ## Troubleshooting
 
 | Problem | Fix |

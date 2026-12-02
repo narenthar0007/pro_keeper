@@ -25,4 +25,25 @@
   </form>
   {% endif %}
 </section>
+<section class="panel">
+  <h3>Daily expenses (this site)</h3>
+  <p><a href="{% url 'hrms_expenses' %}?site={{ site.pk }}">View all for this site</a></p>
+  <table class="data-table">
+    <thead>
+      <tr><th>Date</th><th>Employee</th><th>Total</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for exp in site_expenses %}
+      <tr>
+        <td>{{ exp.date|date:"d M Y" }}</td>
+        <td>{{ exp.employee.name }}</td>
+        <td>₹{{ exp.total|floatformat:2 }}</td>
+        <td><a href="{% url 'hrms_expense_detail' exp.pk %}">View</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="4">No daily expenses recorded for this site yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
 {% endblock %}

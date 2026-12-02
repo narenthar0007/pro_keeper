@@ -4,7 +4,8 @@ from datetime import datetime
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Count, Q
+from django.db import IntegrityError
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -13,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.brand_scoping import get_request_brand
 from accounts.models import UserProfile
-from accounts.privileges import get_user_role, is_admin_user
+from accounts.privileges import get_user_role, has_privilege, is_admin_user
 from accounts.ui_components import (
     build_button,
     build_empty,
@@ -28,6 +29,9 @@ from hrms.forms import (
     AttendanceMarkForm,
     EmployeeForm,
     ManagerCreateForm,
+    DailyExpenseFilterForm,
+    DailyExpenseForm,
+    DailyExpenseLineFormSet,
     MaterialForm,
     OwnerHrmsSettingsForm,
     PunchDecodeForm,
@@ -39,6 +43,7 @@ from hrms.forms import (
 )
 from hrms.models import (
     Attendance,
+    DailyExpense,
     Employee,
     OwnerHrmsSettings,
     Site,
@@ -55,6 +60,7 @@ from hrms.services.attendance import (
 from hrms.services.punch_codes import decode_punch_code
 from hrms.services.scoping import (
     attendance_for_user,
+    daily_expenses_for_user,
     employees_for_user,
     get_or_create_owner_settings,
     get_owner_for_user,
@@ -560,9 +566,20 @@ def site_detail(request, pk):
         subtitle=f'{site.get_site_type_display()} · {site.status}',
         actions=[
             build_button('Post update', href=reverse('hrms_update_create') + f'?site={site.pk}', variant='primary'),
+            build_button(
+                'Add expense',
+                href=reverse('hrms_expense_create') + f'?site={site.pk}',
+                variant='secondary',
+            ),
         ],
     )
     assignments = site.assignments.select_related('manager')
+    site_expenses = (
+        daily_expenses_for_user(request.user, request)
+        .filter(site=site)
+        .annotate(total=Sum('lines__amount'))
+        .order_by('-date')[:30]
+    )
     return render(
         request,
         'hrms/site_detail.html',
@@ -571,6 +588,7 @@ def site_detail(request, pk):
             'site': site,
             'assignments': assignments,
             'assign_form': assign_form,
+            'site_expenses': site_expenses,
         },
     )
 
@@ -825,6 +843,343 @@ def update_list(request):
     return render(request, 'hrms/list_page.html', {'page_header': page_header, 'table': table, 'kpis': None})
 
 
+def _apply_expense_filters(qs, filter_form):
+    if not filter_form.is_valid():
+        return qs
+    data = filter_form.cleaned_data
+    if data.get('date_from'):
+        qs = qs.filter(date__gte=data['date_from'])
+    if data.get('date_to'):
+        qs = qs.filter(date__lte=data['date_to'])
+    if data.get('employee'):
+        qs = qs.filter(employee=data['employee'])
+    if data.get('site'):
+        qs = qs.filter(site=data['site'])
+    return qs
+
+
+def _expense_export_querystring(filter_form):
+    if not filter_form.is_valid():
+        return ''
+    parts = []
+    for key in ('date_from', 'date_to', 'employee', 'site'):
+        val = filter_form.cleaned_data.get(key)
+        if not val:
+            continue
+        if hasattr(val, 'pk'):
+            parts.append(f'{key}={val.pk}')
+        else:
+            parts.append(f'{key}={val.isoformat()}')
+    return '&'.join(parts)
+
+
+@hrms_login_required
+def expense_list(request):
+    if not has_privilege(request.user, 'hrms_daily_expenses'):
+        messages.error(request, 'Not allowed.')
+        return redirect('hrms_dashboard')
+    role = get_user_role(request.user)
+    emps = employees_for_user(request.user, request)
+    sites = sites_for_user(request.user, request)
+    filter_form = DailyExpenseFilterForm(request.GET or None, employees_qs=emps, sites_qs=sites)
+    qs = _apply_expense_filters(
+        daily_expenses_for_user(request.user, request).annotate(total=Sum('lines__amount')),
+        filter_form,
+    )
+    qs = qs.order_by('-date', '-id')
+    actions = [
+        build_button(
+            'Add daily expense',
+            href=reverse('hrms_expense_create'),
+            variant='primary',
+        ),
+    ]
+    export_qs = _expense_export_querystring(filter_form)
+    export_href = reverse('hrms_expenses_export')
+    if export_qs:
+        export_href = f'{export_href}?{export_qs}'
+    if role in (UserProfile.ROLE_OWNER, UserProfile.ROLE_MANAGER) or is_admin_user(request.user):
+        actions.append(build_button('Export CSV', href=export_href, variant='secondary'))
+    title = 'My daily expenses' if role == UserProfile.ROLE_EMPLOYEE else 'Daily expenses'
+    page_header = build_page_header(
+        title=title,
+        subtitle='Per employee & site — kata book, materials, and more',
+        actions=actions,
+    )
+    rows = []
+    for exp in qs[:150]:
+        row = {
+            'date': exp.date.strftime('%d %b %Y'),
+            'site': exp.site.name,
+            'employee': exp.employee.name,
+            'total': f'₹{exp.total or 0:.2f}',
+            'lines': exp.lines.count(),
+            'recorded': (exp.recorded_by.username if exp.recorded_by_id else '—'),
+            'actions': f'<a href="{reverse("hrms_expense_detail", args=[exp.pk])}">View</a>',
+        }
+        rows.append(row)
+    table = build_table(
+        id='hrms-expenses',
+        columns=[
+            {'key': 'date', 'label': 'Date'},
+            {'key': 'site', 'label': 'Site'},
+            {'key': 'employee', 'label': 'Employee'},
+            {'key': 'total', 'label': 'Total'},
+            {'key': 'lines', 'label': 'Lines'},
+            {'key': 'recorded', 'label': 'Recorded by'},
+            {'key': 'actions', 'label': '', 'html': True},
+        ],
+        rows=rows,
+        empty_text='No daily expenses yet.',
+    )
+    return render(
+        request,
+        'hrms/expenses_list.html',
+        {
+            'page_header': page_header,
+            'table': table,
+            'filter_form': filter_form,
+            'export_href': export_href,
+        },
+    )
+
+
+@hrms_login_required
+def expense_create(request):
+    if not has_privilege(request.user, 'hrms_daily_expenses'):
+        messages.error(request, 'Not allowed.')
+        return redirect('hrms_dashboard')
+    role = get_user_role(request.user)
+    brand = get_request_brand(request)
+    emps = employees_for_user(request.user, request).filter(
+        approval_status=Employee.APPROVAL_APPROVED,
+        status=Employee.STATUS_ACTIVE,
+    )
+    sites = sites_for_user(request.user, request)
+    owner = request.user if role == UserProfile.ROLE_OWNER else get_owner_for_user(request.user)
+    initial = {'date': timezone.localdate()}
+    site_id = request.GET.get('site')
+    employee_id = request.GET.get('employee')
+    if site_id:
+        initial['site'] = site_id
+    if employee_id:
+        initial['employee'] = employee_id
+    elif role == UserProfile.ROLE_EMPLOYEE:
+        emp = Employee.objects.filter(user=request.user).first()
+        if emp:
+            initial['employee'] = emp.pk
+            if emp.default_site_id:
+                initial['site'] = emp.default_site_id
+    if request.method == 'POST':
+        form = DailyExpenseForm(request.POST, employees_qs=emps, sites_qs=sites)
+        if form.is_valid():
+            expense = form.save(commit=False)
+            expense.owner = owner or expense.employee.owner
+            expense.brand = brand
+            expense.recorded_by = request.user
+            line_formset = DailyExpenseLineFormSet(request.POST, instance=expense)
+            if line_formset.is_valid() and _expense_formset_has_lines(line_formset):
+                try:
+                    expense.save()
+                    line_formset.save()
+                    messages.success(request, 'Daily expense saved.')
+                    return redirect('hrms_expense_detail', pk=expense.pk)
+                except IntegrityError:
+                    existing = DailyExpense.objects.filter(
+                        employee=expense.employee,
+                        site=expense.site,
+                        date=expense.date,
+                    ).first()
+                    if existing:
+                        messages.error(
+                            request,
+                            'An entry already exists for this employee, site, and date. Open it to add more lines.',
+                        )
+                        return redirect('hrms_expense_edit', pk=existing.pk)
+                    messages.error(request, 'Could not save — duplicate entry.')
+            elif line_formset.is_valid():
+                messages.error(request, 'Add at least one expense line (item + amount).')
+            else:
+                messages.error(request, 'Fix the line items below.')
+        else:
+            line_formset = DailyExpenseLineFormSet(request.POST)
+    else:
+        form = DailyExpenseForm(initial=initial, employees_qs=emps, sites_qs=sites)
+        line_formset = DailyExpenseLineFormSet()
+    page_header = build_page_header(
+        title='Add daily expense',
+        subtitle='Kata book, materials, food, travel, and other items',
+    )
+    return render(
+        request,
+        'hrms/expense_form.html',
+        {
+            'page_header': page_header,
+            'form': form,
+            'line_formset': line_formset,
+        },
+    )
+
+
+def _expense_formset_has_lines(formset):
+    for form in formset.forms:
+        if form.cleaned_data and not form.cleaned_data.get('DELETE'):
+            if (form.cleaned_data.get('item_name') or '').strip() and form.cleaned_data.get('amount'):
+                return True
+    return False
+
+
+@hrms_login_required
+def expense_detail(request, pk):
+    if not has_privilege(request.user, 'hrms_daily_expenses'):
+        messages.error(request, 'Not allowed.')
+        return redirect('hrms_dashboard')
+    expense = get_object_or_404(daily_expenses_for_user(request.user, request), pk=pk)
+    lines = expense.lines.all()
+    total = lines.aggregate(t=Sum('amount'))['t'] or 0
+    actions = [
+        build_button('Edit', href=reverse('hrms_expense_edit', pk=expense.pk), variant='secondary'),
+        build_button('Back', href=reverse('hrms_expenses'), variant='secondary'),
+    ]
+    page_header = build_page_header(
+        title=f'{expense.employee.name} — {expense.date.strftime("%d %b %Y")}',
+        subtitle=f'{expense.site.name} · Total ₹{total:.2f}',
+        actions=actions,
+    )
+    rows = [
+        {
+            'category': line.get_category_display(),
+            'item': line.item_name,
+            'qty': f'{line.quantity} {line.unit}'.strip(),
+            'amount': f'₹{line.amount:.2f}',
+            'remark': line.remark or '—',
+        }
+        for line in lines
+    ]
+    table = build_table(
+        id='hrms-expense-lines',
+        columns=[
+            {'key': 'category', 'label': 'Category'},
+            {'key': 'item', 'label': 'Item'},
+            {'key': 'qty', 'label': 'Qty'},
+            {'key': 'amount', 'label': 'Amount'},
+            {'key': 'remark', 'label': 'Remark'},
+        ],
+        rows=rows,
+        empty_text='No line items.',
+    )
+    return render(
+        request,
+        'hrms/expense_detail.html',
+        {
+            'page_header': page_header,
+            'expense': expense,
+            'table': table,
+            'notes': expense.notes,
+        },
+    )
+
+
+@hrms_login_required
+def expense_edit(request, pk):
+    if not has_privilege(request.user, 'hrms_daily_expenses'):
+        messages.error(request, 'Not allowed.')
+        return redirect('hrms_dashboard')
+    expense = get_object_or_404(daily_expenses_for_user(request.user, request), pk=pk)
+    emps = employees_for_user(request.user, request)
+    sites = sites_for_user(request.user, request)
+    if request.method == 'POST':
+        form = DailyExpenseForm(
+            request.POST,
+            instance=expense,
+            employees_qs=emps,
+            sites_qs=sites,
+        )
+        line_formset = DailyExpenseLineFormSet(request.POST, instance=expense)
+        if form.is_valid() and line_formset.is_valid() and _expense_formset_has_lines(line_formset):
+            try:
+                form.save()
+                line_formset.save()
+                messages.success(request, 'Daily expense updated.')
+                return redirect('hrms_expense_detail', pk=expense.pk)
+            except IntegrityError:
+                messages.error(request, 'Another entry already uses this employee, site, and date.')
+        elif form.is_valid() and line_formset.is_valid():
+            messages.error(request, 'Keep at least one expense line.')
+        else:
+            messages.error(request, 'Fix errors below.')
+    else:
+        form = DailyExpenseForm(instance=expense, employees_qs=emps, sites_qs=sites)
+        line_formset = DailyExpenseLineFormSet(instance=expense)
+    page_header = build_page_header(title='Edit daily expense', subtitle=expense.site.name)
+    return render(
+        request,
+        'hrms/expense_form.html',
+        {
+            'page_header': page_header,
+            'form': form,
+            'line_formset': line_formset,
+        },
+    )
+
+
+@hrms_login_required
+def expenses_export(request):
+    role = get_user_role(request.user)
+    if role not in (UserProfile.ROLE_OWNER, UserProfile.ROLE_MANAGER) and not is_admin_user(request.user):
+        messages.error(request, 'Only owners and managers can export.')
+        return redirect('hrms_expenses')
+    emps = employees_for_user(request.user, request)
+    sites = sites_for_user(request.user, request)
+    filter_form = DailyExpenseFilterForm(request.GET or None, employees_qs=emps, sites_qs=sites)
+    qs = _apply_expense_filters(
+        daily_expenses_for_user(request.user, request).prefetch_related('lines'),
+        filter_form,
+    ).order_by('date', 'site__name', 'employee__emp_code')
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = 'attachment; filename="daily_expenses.csv"'
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            'date',
+            'time_recorded',
+            'site',
+            'employee_code',
+            'employee_name',
+            'category',
+            'item_name',
+            'quantity',
+            'unit',
+            'amount',
+            'remark',
+            'expense_notes',
+            'recorded_by',
+            'owner',
+        ]
+    )
+    for exp in qs.iterator():
+        for line in exp.lines.all():
+            writer.writerow(
+                [
+                    exp.date,
+                    timezone.localtime(exp.created_at).strftime('%H:%M:%S'),
+                    exp.site.name,
+                    exp.employee.emp_code,
+                    exp.employee.name,
+                    line.get_category_display(),
+                    line.item_name,
+                    line.quantity,
+                    line.unit,
+                    line.amount,
+                    line.remark,
+                    exp.notes,
+                    exp.recorded_by.username if exp.recorded_by_id else '',
+                    exp.owner.username,
+                ]
+            )
+    return response
+
+
 @hrms_login_required
 def update_create(request):
     role = get_user_role(request.user)
@@ -879,6 +1234,7 @@ def reports(request):
         actions=[
             build_button('Export attendance CSV', href=reverse('hrms_attendance_export'), variant='primary'),
             build_button('Export employees CSV', href=reverse('hrms_employees_export'), variant='secondary'),
+            build_button('Export daily expenses CSV', href=reverse('hrms_expenses_export'), variant='secondary'),
         ],
     )
     return render(

@@ -393,6 +393,7 @@ DEFAULT_PRIVILEGES = [
     (UserProfile.ROLE_OWNER, 'hrms_leave_allocate', 'Assign employee leave balances', True),
     (UserProfile.ROLE_OWNER, 'hrms_leave_approve', 'Approve leave requests', True),
     (UserProfile.ROLE_OWNER, 'hrms_leave_calendar', 'View HRMS leave calendar', True),
+    (UserProfile.ROLE_OWNER, 'hrms_daily_expenses', 'View and export daily site expenses', True),
     # Manager HRMS
     (UserProfile.ROLE_MANAGER, 'hrms_access', 'Access HRMS module', True),
     (UserProfile.ROLE_MANAGER, 'hrms_view_site', 'View assigned sites', True),
@@ -404,6 +405,7 @@ DEFAULT_PRIVILEGES = [
     (UserProfile.ROLE_MANAGER, 'hrms_leave_allocate', 'Assign employee leave balances', True),
     (UserProfile.ROLE_MANAGER, 'hrms_leave_approve', 'Approve leave requests', True),
     (UserProfile.ROLE_MANAGER, 'hrms_leave_calendar', 'View HRMS leave calendar', True),
+    (UserProfile.ROLE_MANAGER, 'hrms_daily_expenses', 'Record daily site expenses', True),
     # Employee HRMS
     (UserProfile.ROLE_EMPLOYEE, 'hrms_access', 'Access HRMS module', True),
     (UserProfile.ROLE_EMPLOYEE, 'hrms_punch', 'Punch in / out', True),
@@ -411,6 +413,7 @@ DEFAULT_PRIVILEGES = [
     (UserProfile.ROLE_EMPLOYEE, 'hrms_apply_regularize_self', 'Apply own regularize', True),
     (UserProfile.ROLE_EMPLOYEE, 'hrms_leave_apply', 'Apply for leave', True),
     (UserProfile.ROLE_EMPLOYEE, 'hrms_leave_calendar', 'View HRMS leave calendar', True),
+    (UserProfile.ROLE_EMPLOYEE, 'hrms_daily_expenses', 'Record own daily expenses', True),
     (UserProfile.ROLE_OWNER, 'appointments_manage', 'Manage appointments & public booking', True),
     (UserProfile.ROLE_MANAGER, 'appointments_manage', 'Manage appointments & public booking', True),
     (UserProfile.ROLE_EMPLOYEE, 'appointments_manage', 'Manage appointments & public booking', False),
