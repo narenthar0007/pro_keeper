@@ -53,7 +53,7 @@ def ensure_employee_login(
                 login_name = username_base
             n = 1
             while User.objects.filter(username=login_name).exists():
-                login_name = f'{chosen}{n}'
+                login_name = f'{username_base}{n}'
                 n += 1
             user = User.objects.create_user(
                 username=login_name,

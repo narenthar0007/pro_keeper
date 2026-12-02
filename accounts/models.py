@@ -394,6 +394,7 @@ DEFAULT_PRIVILEGES = [
     (UserProfile.ROLE_OWNER, 'hrms_leave_approve', 'Approve leave requests', True),
     (UserProfile.ROLE_OWNER, 'hrms_leave_calendar', 'View HRMS leave calendar', True),
     (UserProfile.ROLE_OWNER, 'hrms_daily_expenses', 'View and export daily site expenses', True),
+    (UserProfile.ROLE_OWNER, 'hrms_site_updates', 'Post site updates', True),
     # Manager HRMS
     (UserProfile.ROLE_MANAGER, 'hrms_access', 'Access HRMS module', True),
     (UserProfile.ROLE_MANAGER, 'hrms_view_site', 'View assigned sites', True),
